@@ -67,44 +67,73 @@ int open_pipe(const char *path, int flags){
 }
 
 //creation repo + tubes + ouverture tubes
-communication_pipes *init_pipes(char *pipes){    
+communication_pipes *init_pipes(char *pipes_dir){    
     communication_pipes *pipes1 = malloc(sizeof(communication_pipes));
-    if (pipes1==NULL){
+    if(pipes1 == NULL){
         perror("malloc");
         return NULL;
     }
-    //pas encoire ouvert
-    pipes1->request_fd =-1;
-    pipes1->reply_fd =-1;
-    pipes1->pipes =strdup(pipes);
     
-    create_dir(pipes);
-    //création repo si n'existe pas
-    if(mkdir(pipes,0755) < 0 && errno != EEXIST){
-        perror("mkdir");
-        free(pipes1->pipes);
+    pipes1->request_fd = -1;
+    pipes1->reply_fd = -1;
+    pipes1->pipes = strdup(pipes_dir);
+    if(pipes1->pipes == NULL){
+        perror("strdup");
         free(pipes1);
         return NULL;
-    }else{
-        printf("repo existe deja");
     }
     
-    //creation chemins
+    //on vérifie si c'est un repo
+    struct stat st;
+    if(stat(pipes_dir, &st) == 0){
+        if(!S_ISDIR(st.st_mode)){
+            free(pipes1->pipes);
+            free(pipes1);
+            return NULL;
+        }
+        //printf("repo existe deja\n");
+    }else{
+        if(mkdir(pipes_dir, 0755) < 0){
+            perror("mkdir");
+            free(pipes1->pipes);
+            free(pipes1);
+            return NULL;
+        }
+        //printf("repo créé\n");
+    }
+    
     char request_path[512];
     char reply_path[512];
-    snprintf(request_path, sizeof(request_path), "%s/%s", pipes, REQUEST);
-    snprintf(reply_path, sizeof(reply_path), "%s/%s", pipes, REPLY);
+
+    snprintf(request_path, sizeof(request_path), "%s/%s", pipes_dir, REQUEST);
+    snprintf(reply_path, sizeof(reply_path), "%s/%s", pipes_dir, REPLY);
     
-    //creation tubes
-    if(create_pipe(request_path) < 0||create_pipe(reply_path) < 0){
+    //on supp les anciens tubes
+    unlink(request_path);
+    unlink(reply_path);
+    
+    //on crée les tubes
+    //printf("création tube requete : %s\n", request_path);
+    if(mkfifo(request_path, 0600) <0){
+        perror("mkfifo request");
         free(pipes1->pipes);
         free(pipes1);
         return NULL;
     }
     
-    //ouverture tube de requêtes en RDONLY et NONBLOCK
-    pipes1->request_fd = open_pipe(request_path, O_RDONLY | O_NONBLOCK);
-    if(pipes1->request_fd < 0){
+    //printf("création tube réponse : %s\n", reply_path);
+    if(mkfifo(reply_path, 0600) <0){
+        perror("mkfifo reply");
+        unlink(request_path);
+        free(pipes1->pipes);
+        free(pipes1);
+        return NULL;
+    }
+
+    //printf("ouverture tube requete\n");
+    pipes1->request_fd = open(request_path, O_RDONLY | O_NONBLOCK);
+    if(pipes1->request_fd <0){
+        perror("open request pipe");
         unlink(request_path);
         unlink(reply_path);
         free(pipes1->pipes);
@@ -112,9 +141,10 @@ communication_pipes *init_pipes(char *pipes){
         return NULL;
     }
     
-    //ouverture tube de réponses en WRONLY et NONBLOCK
-    pipes1->reply_fd = open_pipe(reply_path, O_WRONLY | O_NONBLOCK);
-    if (pipes1->reply_fd < 0){
+    //printf("ouverture tube reponse\n");
+    pipes1->reply_fd = open(reply_path, O_RDWR | O_NONBLOCK);
+    if(pipes1->reply_fd < 0){
+        perror("open reply pipe");
         close(pipes1->request_fd);
         unlink(request_path);
         unlink(reply_path);
@@ -122,12 +152,7 @@ communication_pipes *init_pipes(char *pipes){
         free(pipes1);
         return NULL;
     }
-    int flags = fcntl(pipes1->request_fd, F_GETFL);
-    fcntl(pipes1->request_fd, F_SETFL, flags & ~O_NONBLOCK);
-
-    flags = fcntl(pipes1->reply_fd, F_GETFL);
-    fcntl(pipes1->reply_fd, F_SETFL, flags & ~O_NONBLOCK);
-
+    
     return pipes1;
 }
 
@@ -173,14 +198,14 @@ void signal_handlers(void){
 int read_request(communication_pipes *pipes, request_t *request){
     if(!pipes) return -1;
 
-    uint16_t opcode_be ; 
+    uint16_t opcode_be =0; 
 
     ssize_t r = read_all(pipes->request_fd, &opcode_be, sizeof(opcode_be)); 
     printf("[debug] r=%zd, opcode_be=0x%04x\n", r, opcode_be);
 
-    // if(r == 0){ //le client a fermé le pipe
-    //     return 0 ; 
-    // }
+    if(r == 0){ //le client a fermé le pipe
+        return 0 ; 
+    }
 
     if(r < 0){
         if(errno == EAGAIN || errno == EWOULDBLOCK){

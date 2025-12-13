@@ -525,9 +525,8 @@ void execute(uint16_t opcode, uint64_t task_id){
 
 int main(){
 	char *pipes_dir = default_dir();
-	 printf("chemin pipes: %s\n", pipes_dir);
+	 //printf("chemin pipes: %s\n", pipes_dir);
 	//initialiser la communication
-	//pipes = init_pipes("./pipes");
 
 	pipes = init_pipes(pipes_dir);
 
@@ -539,7 +538,7 @@ int main(){
 
 	//chargement toutes les taches de l'arborescence
 	load_all_tasks(); //ça récupère tasks[] et nb_tasks
-	printf("tâches chargées : %zu\n", tasks_count);
+	//printf("tâches chargées : %zu\n", tasks_count);
 
 	list();
 
