@@ -20,51 +20,28 @@ void terminate_handler(int sig){
 	stop = 1;
 }
 
-void create_dir(const char *path){
-    char tmp[1024];
-    char *p = NULL;
-    
-    snprintf(tmp, sizeof(tmp), "%s", path);
-    size_t len = strlen(tmp);
-    
-    if(tmp[len - 1] =='/'){ //on le retire s'il existe
-        tmp[len - 1] = 0;
-    }
-
-    //creer chaque niveau du chemin
-    for(p = tmp + 1; *p;p++){
-        if (*p == '/'){
-            *p = 0;
-            mkdir(tmp, 0755);
-            *p = '/';
-        }
-    }
-    mkdir(tmp, 0755);
-}
-
-//creation tube avec droits lecture et écriture
-int create_pipe(const char *path){
-    unlink(path); //supp si le fichier existe deja
-    
-    if(mkfifo(path, 0644)<0){
-        perror("mkfifo");
-        return -1;
-    }
-    
-    return 0;
-}
-
-//ouverture tubes avces flags
-int open_pipe(const char *path, int flags){
+char *dir_rec(const char *path, mode_t mode){//fonction pour construire recursivement le répertoire de tubes
     struct stat st;
 
-    //tube existe pas
-    if(stat(path, &st) ==-1){
-        return -1;
+    char *res = malloc(sizeof(path));
+
+    for(size_t i = 0; i<strlen(path)+1;i++){
+        //printf("un autre print\n");
+        if(path[i] !='/' && path[i] !='\0'){
+            res[i]=path[i];
+        }else{
+            res[i]='\0';
+            //printf("%s bbbb\n", res);
+            if(stat(res,&st)==-1){
+                if(mkdir(res,mode)!=0){
+                    perror("mkdir");
+                    }
+            }
+            res[i]='/';
+        }
     }
-    
-    return open(path, flags);
 }
+
 
 //creation repo + tubes + ouverture tubes
 communication_pipes *init_pipes(char *pipes_dir){    
@@ -93,14 +70,10 @@ communication_pipes *init_pipes(char *pipes_dir){
         }
         //printf("repo existe deja\n");
     }else{
-        if(mkdir(pipes_dir, 0755) < 0){
-            perror("mkdir");
-            free(pipes1->pipes);
-            free(pipes1);
-            return NULL;
+        //printf("%s\n",pipes_dir);
+        dir_rec(pipes_dir,st.st_mode);
         }
         //printf("repo créé\n");
-    }
     
     char request_path[512];
     char reply_path[512];
@@ -114,6 +87,8 @@ communication_pipes *init_pipes(char *pipes_dir){
     
     //on crée les tubes
     //printf("création tube requete : %s\n", request_path);
+    printf("%s\n",request_path);
+
     if(mkfifo(request_path, 0600) <0){
         perror("mkfifo request");
         free(pipes1->pipes);

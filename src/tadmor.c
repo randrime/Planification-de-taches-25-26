@@ -105,7 +105,7 @@ static void receive_reply(int rep_fd) {
     }
 
     buffer[len] = '\0';
-    printf("%s", buffer);
+    printf("%s\n", buffer);
     free(buffer);
 }
 
@@ -167,7 +167,6 @@ int main(int argc, char *argv[]) {
 
     char *pipes_dir=opt.pipes_dir;
 
-
     uint16_t opcode;
     uint64_t id = opt.taskid;
 
@@ -197,6 +196,7 @@ int main(int argc, char *argv[]) {
     int req_fd = open_pipe_client(req_path, O_WRONLY);
     int rep_fd = open_pipe_client(rep_path, O_RDONLY);
 
+    printf("%d %s %s\n",opcode,req_path,rep_path);
     send_request(req_fd, opcode, id);
     receive_reply(rep_fd);
 

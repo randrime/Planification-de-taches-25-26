@@ -265,31 +265,6 @@ void list(void){
 		char type_path[256];
 		snprintf(type_path, sizeof(type_path), "tasks/%s/type", path);
 
-    	/*if(read_uint16_be(path, &type)==0){
-    		char *str;
-	    	switch(type){
-	    		case 0x5349:
-	    			str = "simple";
-	    			break;
-	    		case 0x5351:
-	    			str= "sequence";
-	    			break;
-	    		default:
-	    			str="mystere";
-	    			break;
-	    	}
-				 int needed = snprintf(NULL, 0, "%s %s\n", tab_id[i], str);
-				if (pos + needed + 1 > bufsize) {
-					bufsize *= 2;
-					buffer = realloc(buffer, bufsize);
-				}
-				pos += snprintf(buffer + pos, bufsize - pos, "%s %s\n", tab_id[i], str);
-	    		//printf("%s %s\n", tab_id[i],str);
-    		}
-
-    		free(tab_id[i]);
-   		} */
-
 		if(read_uint16_be(type_path, &type) !=0) continue; //si erreur lecture type on passe à l'id suivant
 		
 		char cmd[1024] = {0}; //pour stocker la commande
@@ -351,29 +326,8 @@ void list(void){
 	buffer[pos] = '\0';
 	send_reply(pipes, 0x4f4b /*OK*/, buffer, (size_t)pos);
 	free(buffer);
-
-
-    	/*if(tab_id){
-    		free(tab_id);
-    	}
-	
-		if(pipes){
-			if (pos == 0) {
-				const char *msg = "pb client\n";
-				send_reply(pipes, 0x4f4b, (void*)msg, strlen(msg));
-			} else {
-				buffer[pos] = '\0';
-				//fprintf(stderr, "[daemon] Envoi LIST (%zu bytes)\n", pos);
-				send_reply(pipes, 0x4f4b, buffer, (size_t)pos);
-			}
-    		free(buffer);
-		
-		}else{
-    		const char *err="Problème de pipe";
-			if(pipes) send_reply(pipes,0x4552,(void*)err, strlen(err));
-		}*/
-	
 }
+
 
 void create(void){
 	printf("CREATE\n");
@@ -538,14 +492,12 @@ int main(){
 
 	//chargement toutes les taches de l'arborescence
 	load_all_tasks(); //ça récupère tasks[] et nb_tasks
-	//printf("tâches chargées : %zu\n", tasks_count);
+	printf("tâches chargées : %zu\n", tasks_count);
 
 	list();
 
 	printf("DÉMON LANCÉ\n");
 	while(1){ //le démon ne s'arrête jamais sauf si on lui demande	
-		time_t now = time(NULL);
-		struct tm *current = localtime(&now);
 		request_t request;
 		int r = read_request(pipes, &request); //lecture requête depuis le tube de requêtes
 
@@ -553,9 +505,10 @@ int main(){
 			execute(request.opcode, request.task_id); //exécution de la requête
 		}
 
-
 		//pour chaque task chargée
 		for(size_t i=0; i<tasks_count; i++){
+			time_t now = time(NULL);
+			struct tm *current = localtime(&now);
 			if(to_run_or_not_to_run(&tasks[i], current)){ //vérifie si la task doit s'exécuter
 				//si oui on l'exécute
 				pid_t pid = fork();
