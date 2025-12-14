@@ -19,10 +19,17 @@ bool is_number(const char *s){
 
 //renvoie 1 si la fonction doit s'exécuter maintenant, 0 sinon
 int to_run_or_not_to_run(const task_type *task, const struct tm *current_time){
-    printf("%d %d %d\n", task->timing.minutes, task->timing.hours, task->timing.daysofweek);
-    printf("%d %d %d\n", current_time->tm_min, current_time->tm_hour, current_time->tm_wday);
+    printf("Tasks: %02d:%02d:%02d\n", 
+           task->timing.minutes, task->timing.hours, task->timing.daysofweek);
+
+    printf("Début à: %02d:%02d:%02d\n", 
+           current_time->tm_hour, current_time->tm_min, current_time->tm_sec);
+    
+    printf("Reprise à: %02d:%02d:%02d\n", 
+           current_time->tm_hour, current_time->tm_min, current_time->tm_sec);
+
     //on se déplace au bit de la minute désirée pour voir s'il vaut 1, si oui ça veut dire que c'est la minute attendue
-    if(((task->timing.minutes>>current_time->tm_min)&1)==0){
+    /*if(((task->timing.minutes>>current_time->tm_min)&1)==0){
         return 0;
     }
 
@@ -32,8 +39,9 @@ int to_run_or_not_to_run(const task_type *task, const struct tm *current_time){
 
     if(((task->timing.daysofweek>>current_time->tm_wday)&1)==0){
         return 0;
-    }
-    return 1;
+    }*/
+    return (((task->timing.minutes>>current_time->tm_min)&1)) && (((task->timing.hours>>current_time->tm_hour)&1)) && 
+                    (((task->timing.daysofweek>>current_time->tm_wday)&1));
 }
 
 //fonction pour que le démon se relance à la minute suivante
@@ -78,50 +86,3 @@ int read_uint16_be(const char *path, uint16_t *out){
     *out= be16toh(tmp);
     return 0;
 }
-
-// tasks_list *create_tasks_list(void){
-//     tasks_list *list = malloc(sizeof(tasks_list));
-
-//     if(list == NULL){
-//         return NULL;
-//     }
-
-//     list->head = NULL;
-//     list->count = 0;
-
-//     return list;
-// }
-
-// void free_tasks_list(tasks_list *list){
-//     if(list == NULL){
-//         return;
-//     }
-
-//     task_el *current = list->head;
-//     while(current){
-//         task_el *next = current->next;
-//         free(current);
-//         current = next;
-//     }
-
-//     free(list);
-// }
-
-// task_type *add_tasks_list(tasks_list *list, task_type *task){
-//     if(list ==NULL || task == NULL){
-//         return NULL;
-//     }
-    
-//     task_el *element = malloc(sizeof(task_el));
-
-//     if(element == NULL){
-//         return NULL;
-//     }
-    
-//     element->task = task;
-//     element->next = list->head;
-//     list->head = element;
-//     list->count++;
-
-//     return task;
-// }

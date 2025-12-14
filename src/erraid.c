@@ -498,6 +498,7 @@ int main(){
 
 	printf("DÉMON LANCÉ\n");
 	while(1){ //le démon ne s'arrête jamais sauf si on lui demande	
+		cooldown();
 		request_t request;
 		int r = read_request(pipes, &request); //lecture requête depuis le tube de requêtes
 
@@ -519,7 +520,6 @@ int main(){
 				
 			}
 		}
-		cooldown();
 	}
 	return 0;
 }
