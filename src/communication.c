@@ -7,7 +7,7 @@
 #include <signal.h>
 #include <errno.h>
 #include <inttypes.h>
-
+#include <poll.h>
 
 #include <communication.h>
 #include <request.h>
@@ -86,7 +86,7 @@ communication_pipes *init_pipes(char *pipes_dir){
     unlink(reply_path);
     
     //on crée les tubes
-    //printf("création tube requete : %s\n", request_path);
+    printf("création tube requete : %s\n", request_path);
     printf("%s\n",request_path);
 
     if(mkfifo(request_path, 0600) <0){
@@ -96,7 +96,7 @@ communication_pipes *init_pipes(char *pipes_dir){
         return NULL;
     }
     
-    //printf("création tube réponse : %s\n", reply_path);
+    printf("création tube réponse : %s\n", reply_path);
     if(mkfifo(reply_path, 0600) <0){
         perror("mkfifo reply");
         unlink(request_path);
@@ -105,8 +105,9 @@ communication_pipes *init_pipes(char *pipes_dir){
         return NULL;
     }
 
-    //printf("ouverture tube requete\n");
+    printf("ouverture tube requete\n");
     pipes1->request_fd = open(request_path, O_RDONLY | O_NONBLOCK);
+    printf("open\n");
     if(pipes1->request_fd <0){
         perror("open request pipe");
         unlink(request_path);
@@ -116,7 +117,7 @@ communication_pipes *init_pipes(char *pipes_dir){
         return NULL;
     }
     
-    //printf("ouverture tube reponse\n");
+    printf("ouverture tube reponse\n");
     pipes1->reply_fd = open(reply_path, O_RDWR | O_NONBLOCK);
     if(pipes1->reply_fd < 0){
         perror("open reply pipe");
@@ -127,7 +128,7 @@ communication_pipes *init_pipes(char *pipes_dir){
         free(pipes1);
         return NULL;
     }
-    
+    printf("fd :eeee\n");
     return pipes1;
 }
 
@@ -171,12 +172,12 @@ void signal_handlers(void){
 
 //fonction pour lecture requête depuis le tube de requêtes envoyée par tadmor
 int read_request(communication_pipes *pipes, request_t *request){
+
     if(!pipes) return -1;
 
     uint16_t opcode_be =0; 
 
     ssize_t r = read_all(pipes->request_fd, &opcode_be, sizeof(opcode_be)); 
-    printf("[debug] r=%zd, opcode_be=0x%04x\n", r, opcode_be);
 
     if(r == 0){ //le client a fermé le pipe
         return 0 ; 
@@ -201,6 +202,8 @@ int read_request(communication_pipes *pipes, request_t *request){
     request->opcode = be16toh(opcode_be);
     request->task_id = 0 ; 
 
+    printf("[debug] opcode_be=0x%04x\n", request->opcode);
+
     if(request->opcode == 0x5458 /*TX*/ || request->opcode == 0x534f /*SO*/ || request->opcode == 0x5345 /*SE*/ || request->opcode == 0x524D /*RM*/){
         uint64_t task_id_be;
         ssize_t r2 = read_all(pipes->request_fd, &task_id_be, sizeof(task_id_be));
@@ -222,6 +225,7 @@ int read_request(communication_pipes *pipes, request_t *request){
         //conversion en little-endian
         request->task_id = be64toh(task_id_be);
         //fprintf(stderr, "[daemon] opcode=0x%04x task_id=%" PRIu64 "\n", request->opcode, request->task_id);
+        //printf("[daemon] opcode=0x%04x task_id=%" PRIu64 "\n", request->opcode, request->task_id);
     }
     return 1 ; //lecture réussie
 }
@@ -231,17 +235,21 @@ ssize_t read_all(int fd, void *buf, size_t len){
     uint8_t *p=buf;
     size_t left=len;
     
+    printf("avant le while\n");
     while(left > 0){ //tant qu'on a pas tout lu
         ssize_t w = read(fd, p, left);
         if(w<0){
+            printf("w < 0\n");
             if(errno == EINTR) continue; //si on est interrompu par un signal
             return -1;
         }
-        if(w==0) break; //fin de fichier
-
+        if(w==0){
+            break; //fin de fichier
+        }
         p+=w;
         left -=(size_t)w;
     }
+    printf("%lu %lu aaaaaaaa\n",left, len);
     return (size_t)(len - left); //nb d'octets lus (len - left car left est le nb d'octets restants à lire)
 }
 

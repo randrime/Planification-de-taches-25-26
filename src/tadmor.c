@@ -51,7 +51,7 @@ static void send_request(int req_fd, uint16_t opcode, uint64_t task_id) {
         perror("write opcode");
         exit(EXIT_FAILURE);
     }
-
+    printf("[debug] opcode_be=0x%04x\n", opcode_be);
     // envoyer task_id uniquement si nécessaire
     if (opcode == 0x5458 || // TIMES_EXITCODES
         opcode == 0x534f || // STDOUT
@@ -63,6 +63,7 @@ static void send_request(int req_fd, uint16_t opcode, uint64_t task_id) {
             exit(EXIT_FAILURE);
         }
     }
+    printf("%x\n", opcode);
 }
 
 
@@ -105,7 +106,7 @@ static void receive_reply(int rep_fd) {
     }
 
     buffer[len] = '\0';
-    printf("%s\n", buffer);
+    printf("buffer reponse : %s buffer taille : %d anstype %x\n", buffer,len,anstype);
     free(buffer);
 }
 
@@ -196,7 +197,7 @@ int main(int argc, char *argv[]) {
     int req_fd = open_pipe_client(req_path, O_WRONLY);
     int rep_fd = open_pipe_client(rep_path, O_RDONLY);
 
-    printf("%d %s %s\n",opcode,req_path,rep_path);
+    //printf("%d %s %s\n",opcode,req_path,rep_path);
     send_request(req_fd, opcode, id);
     receive_reply(rep_fd);
 

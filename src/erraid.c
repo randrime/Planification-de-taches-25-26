@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <dirent.h>
 #include <pwd.h>
+#include <poll.h>
 
 
 #include "request.h"
@@ -32,9 +33,60 @@ char *default_dir(){
     return path;
 }
 
+struct command2* read_command(uint64_t task_id){
+	char path_type[256];
+	char path_argv[1024];
+
+	int fd_type;
+	int fd_argc;
+
+	uint16_t type;
+    uint32_t argc;
+    struct command2 *cmd;
+
+
+    //pour type
+	snprintf(path_type,256,"tasks/%lu/cmd/type",task_id);
+	read_uint16_be(path_type, &type);
+
+	printf("type : %x\n", type);
+	if(type == 0x5349){
+		snprintf(path_argv, 1024,"tasks/%lu/cmd/argv",task_id);
+		printf("avant print 32 %s\n", path_argv);
+
+		read_uint32_be(path_argv,&argc);
+
+		fd_argc = open(path_argv, O_RDONLY);
+		printf("chemin argc : %s\n",path_argv);
+		if(fd_argc<0){
+			perror("open argc");
+			exit(1);
+		}
+
+		lseek(fd_argc, sizeof(argc),SEEK_CUR); //pour ignorer argc
+		cmd->argc = argc;
+
+		printf("premier for %d\n",cmd->argc);
+		cmd->argv = malloc(cmd->argc*sizeof(argv_type*));
+		for(size_t i = 0; i<cmd->argc;i++){ //on parcourt les arguments(entier + string), l'entier c'est le nb de char du string
+			read(fd_argc, &cmd->argv[i].str_size, sizeof(uint32_t));
+			cmd->argv[i].str_size = be32toh(cmd->argv[i].str_size);
+			printf("entre read et cmd %d\n",cmd->argv[i].str_size);
+			printf("i : %d\n", i);
+			cmd->argv[i].str = malloc(sizeof(uint8_t)*cmd->argv[i].str_size); //on alloue de la memeoire pour le string
+			printf("deuxcieme for %d\n",i);
+			for(size_t j = 0; j<cmd->argv[i].str_size; j++){ //parcours du string à la position i
+				printf("j : %d %d\n",j,cmd->argv[i].str_size);
+				read(fd_argc, &cmd->argv[i].str[j], sizeof(uint8_t)); //on lit chaque char à la posiiton j du string
+			}
+		}
+	}
+	cmd->type = type;
+	return cmd;
+}
 
 //fonction pour lire le fichier timing
-int read_timing(uint64_t task_id){
+timing_type read_timing(uint64_t task_id){
 	char path[100]; //pour sotcker le chemin du fichier
 	int fd; //descripteur pour le fichier timing
 	uint64_t min;
@@ -43,24 +95,28 @@ int read_timing(uint64_t task_id){
 	
 	sprintf(path,"tasks/%lu/timing",task_id);//chemin
 	fd = open(path, O_RDONLY); 
+	printf("chemion timing : %s\n", path);
 	if(fd<0){
-		return -1;
+		perror("open");
+		exit(1);
 	}
 
 	//lecture minutes sur 8 octets
 	if(read(fd,&min,8) != 8){
 		close(fd);
-		return -1;
+		perror("read minutes");
+		exit(1);
 	}
 	//lecture heures sur 4 octets
 	if(read(fd,&hrs,4) != 4){
 		close(fd);
-		return -1;
+		perror("read hours");
+		exit(1);
 	}
 	//lecture jours sur 1 octet
 	if(read(fd,&days,1)!=1){
-		close(fd);
-		return -1;
+		perror("read days");
+		exit(1);
 	}
 
 	close(fd);
@@ -71,7 +127,12 @@ int read_timing(uint64_t task_id){
 
 	printf("minutes : %u\n heures : %u\n jour : %u\n", minutes,hours,days);
 
-	return 0;
+	timing_type res;
+	res.minutes = min;
+	res.hours = hrs;
+	res.daysofweek = days;
+
+	return res;
 }
 
 //fonction pour lire les fichiers times-exitcodes
@@ -177,6 +238,7 @@ int read_text_file(const char *path, char *buf, size_t size){
 }
 
 void list(void){
+	printf("début liste\n");
 	DIR *dirp;
 	struct dirent *entry; //stocker entrées du répertoire
 	char **tab_id = NULL; //tab pour les noms des réportoires
@@ -193,6 +255,7 @@ void list(void){
 
 	//parcours de tasks
 	while ((entry=readdir(dirp))){
+		printf("nom fichier : %s\n",entry->d_name);
     	if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0){
     		continue;
     	}
@@ -213,6 +276,7 @@ void list(void){
     		count++;
     	}
     }
+
     closedir(dirp);
 
     if(count ==0){
@@ -223,7 +287,7 @@ void list(void){
 
 	//trier les id
     qsort(tab_id,count,sizeof(char*), comparer_string);
-
+    /*
 	size_t bufsize = 4096 ; //4096 car taille max d'un message dans un tube 
 	char *buffer = malloc(bufsize);
 	if(buffer == NULL){
@@ -235,52 +299,22 @@ void list(void){
 		free(tab_id);
 		return;
 	}
+	*/
 	size_t pos = 0;
 
+	printf("count : %d\n", count);
 	//pour chaque id on lit les fichiers minute, hour, day et on construit la chaîne à envoyer
     for(size_t i = 0;i<count; i++){
     	char path[256]; //pour stocker le chemin des fichiers
-		snprintf(path,sizeof(path), "tasks/%s",tab_id[i]);
+		snprintf(path,sizeof(path), "%s",tab_id[i]);
 
-		char minute[64]; 
-		char hour[64];
-		char day[64];
-
-		char pmin[256];
-		char phour[256];
-		char pday[256];
+		printf("timing\n");
+		timing_type res_timing = read_timing((uint64_t)strtoull(tab_id[i], NULL, 10));
 		
-		//chemins vers les fichiers minute, hour, day
-		snprintf(pmin, sizeof(pmin), "tasks/%s/minute", path);
-		snprintf(phour, sizeof(phour), "tasks/%s/hour", path);
-		snprintf(pday, sizeof(pday), "tasks/%s/day", path);
-
-		//lecture des fichier
-		if(read_text_file(pmin, minute, sizeof(minute)) < 0) continue ; 
-		if(read_text_file(phour, hour, sizeof(hour)) < 0) continue ;
-		if(read_text_file(pday, day, sizeof(day)) < 0) continue ;
-
-		//lecture du type de la tâche
-		uint16_t type;
-		char type_path[256];
-		snprintf(type_path, sizeof(type_path), "tasks/%s/type", path);
-
-		if(read_uint16_be(type_path, &type) !=0) continue; //si erreur lecture type on passe à l'id suivant
-		
-		char cmd[1024] = {0}; //pour stocker la commande
-
-		//Pour les taches simples (SI) 
-		if(type == 0x5349){ 
-			char cmd_path[256];
-			snprintf(cmd_path, sizeof(cmd_path), "%s/cmd", path);
-
-			if(read_text_file(cmd_path, cmd, sizeof(cmd)) < 0){
-				strcpy(cmd, "??"); 
-			}
-		}
 
 		//Pour les taches de séquence (SQ)
-		else if(type == 0x5351){
+		/*
+		if(type == 0x5351){
 			int idx =0; //index pour les commandes de la séquence
 			int first_cmd = 1 ; 
 
@@ -312,20 +346,48 @@ void list(void){
 			strcpy(cmd, "??"); //type inconnu
 		}
 		
+		
 		//la ligne que l'on va envoyer
-		int res = snprintf(NULL, 0, "%s: %s  %s  %s %s\n", tab_id[i],minute,hour,day,cmd);
+		int res = snprintf(NULL, 0, "%d: %d %d %s %s\n", tab_id[i],minute,hour,day,cmd);
 		if(pos + res + 1 > bufsize){
 			bufsize *=2;
 			buffer = realloc(buffer, bufsize);
 		}
+		*/
+		printf("command\n");
+		struct command2* cmd = read_command((uint64_t)strtoull(tab_id[i], NULL, 10));
+		printf("apres command\n");
 
-		pos += snprintf(buffer + pos, bufsize - pos, "%s: %s  %s  %s %s\n", tab_id[i],minute,hour,day,cmd);
-		free(tab_id[i]);
+		//on remplit le tube de réponse à la main
+		write(pipes->reply_fd, (uint16_t)0x4f4b, sizeof(uint16_t)); //écriture OK
+		write(pipes->reply_fd, (uint64_t)strtoull(tab_id[i], NULL, 10), sizeof(uint64_t)); //écriture task_id
+		printf("après ecrite task id\n");
+		write(pipes->reply_fd, res_timing.minutes, sizeof(uint64_t)); //écriture minutes
+		write(pipes->reply_fd, res_timing.hours, sizeof(uint32_t)); //écrirue heures
+		write(pipes->reply_fd, res_timing.daysofweek, sizeof(uint8_t)); //écritue jour de la semaine
+		printf("après ecriture jour de la seiman\n");
+		if(cmd->type == 0x5349){
+			write(pipes->reply_fd, cmd->type, sizeof(uint16_t)); //écriture type
+			write(pipes->reply_fd, cmd->argc, sizeof(uint32_t)); //écriture nombre d'arguments
+			printf("avant for\n");
+			for(size_t i = 0; i<cmd->argc; i++){
+				printf("for\n");
+				write(pipes->reply_fd, cmd->argv->str_size, sizeof(uint32_t)); //écriture le string
+				write(pipes->reply_fd, cmd->argv->str, sizeof(uint8_t)*cmd->argv->str_size);
+			}
+		}
+		printf("apres if\n");
+
+		//pos += snprintf(buffer + pos, bufsize - pos, "%s: %s %s %s %s\n", tab_id[i],minute,hour,day,cmd);
+		//free(tab_id[i]);
+		printf("free tab_id[i]\n");
 	}
 	free(tab_id);
-	buffer[pos] = '\0';
-	send_reply(pipes, 0x4f4b /*OK*/, buffer, (size_t)pos);
-	free(buffer);
+	printf("fin list\n");
+	//buffer[pos] = '\0';
+	//printf("buffer : %s taille buffer : %u\n",buffer,pos);
+	//send_reply(pipes, 0x4f4b /*OK*/, buffer, (size_t)pos);
+	//free(buffer);
 }
 
 
@@ -442,7 +504,9 @@ void execute(uint16_t opcode, uint64_t task_id){
 	//on appelle la bonne fonction selon la requête de tadmor
 	switch(opcode){
 			case 0x4c53://('LS') : LIST -- lister toutes les tâches
+				printf("avant list\n");
 				list();
+				printf("apres list\n");
 				break;
 			case 0x4352://('CR') : CREATE -- créer une nouvelle tâche simple
 				create();
@@ -489,37 +553,55 @@ int main(){
 		exit(EXIT_FAILURE);
 	}
 
+	//struct pour notifier quand quelqu'un écrit dans le tube
+	struct pollfd poll_fds[1];
+    poll_fds[0].fd = pipes->request_fd;
+    poll_fds[0].events = POLLIN; //POLLIN = si y a des données à lire
 
 	//chargement toutes les taches de l'arborescence
 	load_all_tasks(); //ça récupère tasks[] et nb_tasks
 	printf("tâches chargées : %zu\n", tasks_count);
 
-	list();
-
 	printf("DÉMON LANCÉ\n");
-	while(1){ //le démon ne s'arrête jamais sauf si on lui demande	
-		cooldown();
-		request_t request;
-		int r = read_request(pipes, &request); //lecture requête depuis le tube de requêtes
+	//le démon ne s'arrête jamais sauf si on lui demande	
+		//cooldown();
+		//request_t request;
+		//int r = read_request(pipes, &request); //lecture requête depuis le tube de requêtes
+	sleep(2);
+		int pid_request = fork();
 
-		if(r == 1){
-			execute(request.opcode, request.task_id); //exécution de la requête
-		}
+		if(pid_request>0){
+			while(1){
+				request_t request;
+				int poll_res = poll(poll_fds,1, 5000);//on attend que des données soient écrites
 
-		//pour chaque task chargée
-		for(size_t i=0; i<tasks_count; i++){
-			time_t now = time(NULL);
-			struct tm *current = localtime(&now);
-			if(to_run_or_not_to_run(&tasks[i], current)){ //vérifie si la task doit s'exécuter
-				//si oui on l'exécute
-				pid_t pid = fork();
-				if(pid==0){//l'enfant exécute la tache tandis que le parent continue la boucle
-					uint16_t res = run_task(&tasks[i]);
-					_exit(res);
+				if(poll_fds[0].revents == (POLLIN)){ //revents renvoie le type d'evenemetn qu'il y a eu dans le descripteur
+					printf("if POLLIN\n");
+		        	int r = read_request(pipes, &request); //lecture requête depuis le tube de requêtes
+
+		        	if(r == 1){
+					execute(request.opcode, request.task_id); //exécution de la requête
+					}
+		    	}
+			}	
+		}else{
+			while(1){
+				cooldown();
+				//pour chaque task chargée
+				for(size_t i=0; i<tasks_count; i++){
+					time_t now = time(NULL);
+					struct tm *current = localtime(&now);
+					if(to_run_or_not_to_run(&tasks[i], current)){ //vérifie si la task doit s'exécuter
+						//si oui on l'exécute
+						pid_t pid = fork();
+						if(pid==0){//l'enfant exécute la tache tandis que le parent continue la boucle
+							uint16_t res = run_task(&tasks[i]);
+							_exit(res);
+						}
+						
+					}
 				}
-				
 			}
 		}
-	}
 	return 0;
 }

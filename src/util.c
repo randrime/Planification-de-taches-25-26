@@ -19,15 +19,6 @@ bool is_number(const char *s){
 
 //renvoie 1 si la fonction doit s'exécuter maintenant, 0 sinon
 int to_run_or_not_to_run(const task_type *task, const struct tm *current_time){
-    printf("Tasks: %02d:%02d:%02d\n", 
-           task->timing.minutes, task->timing.hours, task->timing.daysofweek);
-
-    printf("Début à: %02d:%02d:%02d\n", 
-           current_time->tm_hour, current_time->tm_min, current_time->tm_sec);
-    
-    printf("Reprise à: %02d:%02d:%02d\n", 
-           current_time->tm_hour, current_time->tm_min, current_time->tm_sec);
-
     //on se déplace au bit de la minute désirée pour voir s'il vaut 1, si oui ça veut dire que c'est la minute attendue
     /*if(((task->timing.minutes>>current_time->tm_min)&1)==0){
         return 0;
@@ -84,5 +75,20 @@ int read_uint16_be(const char *path, uint16_t *out){
     close(fd);
 
     *out= be16toh(tmp);
+    return 0;
+}
+
+int read_uint32_be(const char *path, uint32_t *out){
+    int fd = open(path, O_RDONLY);
+    if(fd<0) return -1;
+
+    uint32_t tmp;
+    if(read(fd, &tmp,sizeof(uint32_t))!=4){
+        close(fd);
+        return -1;
+    }
+    close(fd);
+
+    *out= be32toh(tmp);
     return 0;
 }
