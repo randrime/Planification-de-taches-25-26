@@ -127,7 +127,17 @@ struct command2* receive_command(int fd){
             perror("read type");
             return NULL;
         }
-        for(int i=0; i<nb_cmd)
+        struct command2 * tmp_cmd = cmd;
+
+        for(int i=0; i<nb_cmd; i++){
+            
+            tmp_cmd->sous_commandes = malloc(cmd->argc*sizeof(struct command));
+            tmp_cmd = tmp->sous_commandes;
+            if(read(fd, cmd->sous_commandes->type,sizeof(uint16_t))<0){//on lit le nb de commandes
+                perror("read type");
+                return NULL;
+            }
+        }
     }
         
     }
