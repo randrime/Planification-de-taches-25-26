@@ -120,7 +120,19 @@ struct command2* receive_command(int fd){
     //cmd->type = type;
     return cmd;
 }
+ struct command2* commandline(uint16_t type, int fd, struct command2* cmd){
+    if(cmd->type!=0x5349){//si c'est une commande SQ
+        uint16_t nb_cmd = 0;
+        if(read(fd, &nb_cmd,sizeof(uint16_t))<0){//on lit le nb de commandes
+            perror("read type");
+            return NULL;
+        }
+        for(int i=0; i<nb_cmd)
+    }
+        
+    }
 
+ }
 
 // Recevoir une réponse
 static void receive_reply(int rep_fd) {

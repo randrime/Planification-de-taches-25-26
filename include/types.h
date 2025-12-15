@@ -47,7 +47,7 @@ typedef struct command2{
     uint16_t type;///< Type de commande : TYPE_SI ou TYPE_SQ.
     argv_type *argv;///< Liste des arguments pour TYPE_SI, ou NULL pour TYPE_SQ.
     uint32_t argc;///< Nombre d'arguments (TYPE_SI) ou de sous-commandes (TYPE_SQ).
-    struct command *sous_commandes; ///< Tableau des sous-commandes pour TYPE_SQ, ou NULL pour TYPE_SI.
+    struct command2 *sous_commandes; ///< Tableau des sous-commandes pour TYPE_SQ, ou NULL pour TYPE_SI.
 };
 
 
