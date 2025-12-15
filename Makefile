@@ -1,8 +1,8 @@
 CC = gcc
-CFLAGS = -Wall -Wextra -g -I include
+CFLAGS = -Wall -Wextra -g -O0 -fsanitize=address,undefined -I include
 
 SRC_DAEMON = src/erraid.c src/util.c src/load.c src/exec.c src/communication.c
-SRC_CLIENT = src/tadmor.c src/communication.c
+SRC_CLIENT = src/tadmor.c src/communication.c src/util.c
 TARGET_DAEMON = erraid
 TARGET_CLIENT = tadmor
 

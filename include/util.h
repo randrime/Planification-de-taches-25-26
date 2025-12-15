@@ -16,5 +16,6 @@ void cooldown(void);
 int comparer_string (const void *string1, const void *string2);
 int read_uint16_be(const char *path, uint16_t *out);
 int read_uint32_be(const char *path, uint32_t *out);
+void print_the_command(struct command2* cmd);
 
 #endif

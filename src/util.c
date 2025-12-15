@@ -83,7 +83,7 @@ int read_uint32_be(const char *path, uint32_t *out){
     if(fd<0) return -1;
 
     uint32_t tmp;
-    if(read(fd, &tmp,sizeof(uint32_t))!=4){
+    if(read(fd, &tmp,sizeof(uint32_t))!=sizeof(uint32_t)){
         close(fd);
         return -1;
     }
@@ -91,4 +91,11 @@ int read_uint32_be(const char *path, uint32_t *out){
 
     *out= be32toh(tmp);
     return 0;
+}
+
+void print_the_command(struct command2* cmd){
+    for(size_t i = 0; i<cmd->argc; i++){
+        printf("%.*s ",cmd->argv[i].str_size,cmd->argv[i].str);
+    }
+    printf("\n");
 }
