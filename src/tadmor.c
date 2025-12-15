@@ -65,6 +65,62 @@ static void send_request(int req_fd, uint16_t opcode, uint64_t task_id) {
     }
 }
 
+struct command2* receive_command(int fd){
+    char path_type[1024];
+    char path_argv[1024];
+
+    int fd_type;
+    int fd_argc;
+
+    uint16_t type;
+    struct command2 *cmd = malloc(sizeof(*cmd));
+
+    if(!cmd){
+        perror("malloc cmd");
+        exit(1);
+    }
+
+    cmd->sous_commandes = NULL;
+    cmd->argv = NULL;
+
+    //lecture type
+    if(read(fd, &cmd->type,sizeof(uint16_t))<0){
+        perror("read type");
+        return NULL;
+    }
+    cmd->type = be16toh(cmd->type);
+    //printf("type client 0x%04" PRIX16 "\n", cmd->type);
+
+    if(read(fd, &cmd->argc, sizeof(uint32_t))<0){
+        perror("read argc");
+        exit(1);
+    }
+    cmd->argc = be32toh(cmd->argc);
+    //printf("argc client : %u\n",cmd->argc);
+
+    if(cmd->type == 0x5349){
+        //printf("if client\n");
+        cmd->sous_commandes = malloc(cmd->argc*sizeof(struct command));
+
+        cmd->argv = malloc(cmd->argc*sizeof(argv_type));
+
+        for(size_t i = 0; i<cmd->argc;i++){ //on parcourt les arguments(entier + string), l'entier c'est le nb de char du string
+            read(fd, &cmd->argv[i].str_size, sizeof(uint32_t));
+
+            cmd->argv[i].str_size = be32toh(cmd->argv[i].str_size);
+            
+            cmd->argv[i].str = malloc(sizeof(uint8_t)*cmd->argv[i].str_size); //on alloue de la memeoire pour le string
+
+            for(size_t j = 0; j<cmd->argv[i].str_size; j++){ //parcours du string à la position i                
+                read(fd, &cmd->argv[i].str[j], sizeof(uint8_t)); //on lit chaque char à la posiiton j du string
+            }
+            //printf("str client : %.*s\n",cmd->argv[i].str_size,cmd->argv[i].str);
+        }
+    }
+    //cmd->type = type;
+    return cmd;
+}
+
 
 // Recevoir une réponse
 static void receive_reply(int rep_fd) {
@@ -108,6 +164,72 @@ static void receive_reply(int rep_fd) {
     printf("%s", buffer);
     free(buffer);
 }
+
+void receive_reply_list(int rep_fd) {
+    uint16_t anstype = 0;
+    uint32_t count = 0; //nb de thaces
+    struct command2 **cmd;
+
+    int n = read(rep_fd, &anstype, sizeof(uint16_t)); //lecture OK
+    anstype = be16toh(anstype);
+    //printf("anstrype du client : %x\n", anstype);
+
+    if(anstype == (uint16_t)0x4f4b){
+        read(rep_fd, &count, sizeof(uint32_t)); //lecture nb de task
+
+        count = be32toh(count);
+        //printf("nb tasks client: %d\n",count);
+
+        cmd = malloc(count*sizeof(struct command2*));
+        for(uint32_t i = 0; i <count; i++){
+            cmd[i] =NULL;
+        }        
+
+        uint64_t task_id = 0;
+        timing_type *res_timing = malloc(sizeof(timing_type));
+
+        for(size_t i = 0; i<count; i++){
+            int n = read(rep_fd, &task_id, sizeof(uint64_t));
+            if(n<0){//lectire task_id
+                perror("read task_id");
+                exit(1);
+            } 
+            task_id = be64toh(task_id);
+            //printf("task_id client : %d\n", task_id);
+
+            if(read(rep_fd, &res_timing->minutes, sizeof(uint64_t))<0){//lecture minutes
+                perror("read minutes");
+                exit(1);
+            }
+            res_timing->minutes = be64toh(res_timing->minutes);
+//printf("0x%016" PRIX64 "\n", res_timing->minutes);
+
+            if(read(rep_fd, &res_timing->hours, sizeof(uint32_t))<0){ //lecture heures
+                perror("read hours");
+                exit(1);
+            }
+            res_timing->hours = be32toh(res_timing->hours);
+            //printf("0x%08" PRIX32 "\n", res_timing->hours);
+
+            if(read(rep_fd, &res_timing->daysofweek, sizeof(uint8_t))<0){//lecture jour de la semaine
+                perror("read daysofweek");
+                exit(1);
+            } 
+            //printf("0x%02" PRIX8 "\n", res_timing->daysofweek);
+
+
+
+            cmd[i]=receive_command(rep_fd);
+
+            //printf("task_id : %lu\n", task_id);
+            print_the_command(cmd[i]);
+            //printf("%d: %d %d %d %d\n", task_id,res_timing->minutes,res_timing->hours,res_timing->daysofweek,cmd[i]);
+        }
+    }
+
+}
+
+
 
 // Usage
 static void usage(const char *prog) {
@@ -167,7 +289,6 @@ int main(int argc, char *argv[]) {
 
     char *pipes_dir=opt.pipes_dir;
 
-
     uint16_t opcode;
     uint64_t id = opt.taskid;
 
@@ -197,9 +318,14 @@ int main(int argc, char *argv[]) {
     int req_fd = open_pipe_client(req_path, O_WRONLY);
     int rep_fd = open_pipe_client(rep_path, O_RDONLY);
 
+    //printf("%d %s %s\n",opcode,req_path,rep_path);
     send_request(req_fd, opcode, id);
-    receive_reply(rep_fd);
-
+    
+    if(opcode == 0x4c53){
+        receive_reply_list(rep_fd);
+    }else{
+        receive_reply(rep_fd);
+    }
     close(req_fd);
     close(rep_fd);
     return 0;

@@ -15,11 +15,6 @@ int load_all_tasks(void);
 void cooldown(void);
 int comparer_string (const void *string1, const void *string2);
 int read_uint16_be(const char *path, uint16_t *out);
-
-// tasks_list *create_tasks_list(void);
-// void free_tasks_list(tasks_list *list);
-// task_type *add_tasks_list(tasks_list *list, task_type *task);
-//int rm_tasks_list(tasks_list *list, uint64_t task_id);
-
+void print_the_command(struct command2* cmd);
 
 #endif
