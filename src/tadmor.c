@@ -13,6 +13,7 @@
 #include "communication.h"
 #include "request.h"
 #include "tadmor.h"
+#include <types.h>
 
 #define PATH_MAX 4096
 
@@ -51,7 +52,7 @@ static void send_request(int req_fd, uint16_t opcode, uint64_t task_id) {
         perror("write opcode");
         exit(EXIT_FAILURE);
     }
-    printf("[debug] opcode_be=0x%04x\n", opcode_be);
+    //printf("[debug] opcode_be=0x%04x\n", opcode_be);
     // envoyer task_id uniquement si nécessaire
     if (opcode == 0x5458 || // TIMES_EXITCODES
         opcode == 0x534f || // STDOUT
@@ -63,51 +64,97 @@ static void send_request(int req_fd, uint16_t opcode, uint64_t task_id) {
             exit(EXIT_FAILURE);
         }
     }
-    printf("%x\n", opcode);
+    //printf("%x\n", opcode);
 }
 
+struct command2* receive_command(int fd){
+    char path_type[256];
+    char path_argv[1024];
+
+    int fd_type;
+    int fd_argc;
+
+    uint16_t type;
+    uint32_t argc;
+    struct command2 *cmd;
+
+
+    //lecture type
+    read(fd, &type,sizeof(uint16_t));
+    type = be16toh(type);
+
+    read(fd, &argc, sizeof(uint32_t));
+    argc = be32toh(argc);
+
+    if(type == 0x5349){
+        cmd->argc = argc;
+
+        cmd->argv = malloc(cmd->argc*sizeof(argv_type*));
+
+        for(size_t i = 0; i<cmd->argc;i++){ //on parcourt les arguments(entier + string), l'entier c'est le nb de char du string
+            read(fd, &cmd->argv[i].str_size, sizeof(uint32_t));
+
+            cmd->argv[i].str_size = be32toh(cmd->argv[i].str_size);
+            
+            cmd->argv[i].str = malloc(sizeof(uint8_t)*cmd->argv[i].str_size); //on alloue de la memeoire pour le string
+
+            for(size_t j = 0; j<cmd->argv[i].str_size; j++){ //parcours du string à la position i
+                
+                read(fd, &cmd->argv[i].str[j], sizeof(uint8_t)); //on lit chaque char à la posiiton j du string
+            }
+        }
+    }
+    cmd->type = type;
+    return cmd;
+}
 
 // Recevoir une réponse
-static void receive_reply(int rep_fd) {
-    uint16_t anstype;
-    uint32_t len_be;
-    ssize_t r;
+void receive_reply(int rep_fd) {
+    printf("receive\n");
+    uint16_t anstype = 0;
+    uint32_t count; //nb de thaces
+    struct command2 **cmd;
 
-    r = read_all(rep_fd, &anstype, sizeof(anstype));
-    if (r <= 0) { 
-        perror("type lecture reponse"); 
-        exit(1); 
-    }
+    printf("read anstype\n");
+    int n = read(rep_fd, &anstype, sizeof(uint16_t)); //lecture OK
+    printf("n : %d\n", n);
     anstype = be16toh(anstype);
+    printf("htobe16 %x\n", (uint16_t)0x4f4b);
 
-    if(anstype == 0x4552) { // ER
-        fprintf(stderr, "Erreur reçue du démon\n");
-        exit(1); 
+    printf("anstype : %x\n", anstype);
+    if(anstype == (uint16_t)0x4f4b){
+        printf("if\n");
+        read(rep_fd, &count, sizeof(uint16_t)); //lecture nb de task
+        count = be32toh(count);
+
+        uint64_t task_id;
+        timing_type *res_timing = malloc(sizeof(timing_type));
+
+        for(size_t i = 0; i<count; i++){
+            printf("for\n");
+            read(rep_fd, &task_id, sizeof(uint64_t)); //lectire task_id
+            printf("taskid : %d\n", task_id);
+            task_id = be64toh(task_id);
+            printf("apres taskid\n");
+
+            read(rep_fd, &res_timing->minutes, sizeof(uint64_t)); //lecture minutes
+            res_timing->minutes = be64toh(res_timing[i]->minutes);
+            printf("apres minutes\n");
+
+            read(rep_fd, &res_timing->hours, sizeof(uint32_t)); //lecture heures
+            res_timing->hours = be32toh(res_timing[i]->hours);
+            printf("apres hours\n");
+
+            read(rep_fd, &res_timing->daysofweek, sizeof(uint8_t)); //lecture jour de la semaine
+            printf("apres days\n");
+
+            cmd[i]=receive_command(rep_fd);
+            printf("apres receive\n");
+
+            printf("%d: %d %d %d %d\n", task_id,res_timing->minutes,res_timing->hours,res_timing->daysofweek,cmd[i]);
+        }
     }
-
-    r = read_all(rep_fd, &len_be, sizeof(len_be));
-    if (r <= 0) { 
-        perror("longueur reponse lecture"); 
-        exit(1); 
-    }
-    uint32_t len = be32toh(len_be);
-
-    char *buffer = malloc(len + 1);
-    if (!buffer) { 
-        fprintf(stderr, "problème malloc \n"); 
-        exit(1); 
-    }
-
-    r = read_all(rep_fd, buffer, len);
-    if (r != len) { 
-        perror("erreur réponse"); 
-        free(buffer); 
-        exit(1); 
-    }
-
-    buffer[len] = '\0';
-    printf("buffer reponse : %s buffer taille : %d anstype %x\n", buffer,len,anstype);
-    free(buffer);
+    printf("fin receive\n");
 }
 
 // Usage
