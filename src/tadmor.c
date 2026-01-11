@@ -259,7 +259,7 @@ options parse_args(int argc, char **argv){
     opt.timing.hours = 0;
     opt.timing.daysofweek = 0;
 
-    while((op = getopt(argc, argv,"lx:o:e:p:qcm:H:d:r"))!= -1){
+    while((op = getopt(argc, argv,"lx:o:e:p:qcm:H:d:rn"))!= -1){
         switch(op){
             case 'l': 
                 opt.list = 1; 
@@ -272,7 +272,7 @@ options parse_args(int argc, char **argv){
                 opt.stdout = 1; 
                 opt.taskid = strtoull(optarg, NULL, 10); 
                 break;
-            case 'e': 
+            case ' e': 
                 opt.stderr = 1; 
                 opt.taskid = strtoull(optarg, NULL, 10); 
                 break;
@@ -288,6 +288,9 @@ options parse_args(int argc, char **argv){
                 break;
             case 'r':
                 opt.remove = 1;
+                break;
+            case 'n':
+                opt.no_timing = 1;
                 break;
             case 'm':
                 opt.timing.minutes = strtoull(optarg, NULL, 0); //converti en unsgined long

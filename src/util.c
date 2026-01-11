@@ -20,6 +20,13 @@ bool is_number(const char *s){
 
 //renvoie 1 si la fonction doit s'exécuter maintenant, 0 sinon
 int to_run_or_not_to_run(const task_type *task, const struct tm *current_time){
+    //pour le  null timing on exécute toujours(opt n)
+    if(task->timing.minutes == 0 &&
+       task->timing.hours == 0 &&
+       task->timing.daysofweek == 0){
+        return 0;
+    }
+
     //on se déplace au bit de la minute désirée pour voir s'il vaut 1, si oui ça veut dire que c'est la minute attendue
     if(((task->timing.minutes>>current_time->tm_min)&1)==0){
         return 0;
