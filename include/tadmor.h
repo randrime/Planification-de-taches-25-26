@@ -8,8 +8,12 @@ typedef struct {
     int times; //-x
     int stdout; //-o  
     int stderr; //-e
-    int terminate; //-q
+    int terminate, //-q
+    int ifcmd; //-i
     uint64_t taskid;
+    uint64_t id1;    
+    uint64_t id2;     
+    uint64_t id3;      
     char *pipes_dir;
 }options;
 

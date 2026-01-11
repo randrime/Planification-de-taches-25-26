@@ -131,7 +131,7 @@ options parse_args(int argc, char **argv){
     opt.pipes_dir = malloc(PATH_MAX);
     snprintf(opt.pipes_dir, PATH_MAX, "/tmp/%s/erraid/pipes", usr); //chjemin par défaut
 
-    while((op = getopt(argc, argv,"lx:o:e:P:q"))!= -1){
+    while((op = getopt(argc, argv,"lx:o:e:P:q:i"))!= -1){
         switch(op){
             case 'l': 
                 opt.list = 1; 
@@ -155,6 +155,10 @@ options parse_args(int argc, char **argv){
             case 'q': 
                 opt.terminate = 1; 
                 break; 
+            case 'i':
+                opt.ifcmd= 1;
+            break;
+
             default: 
                 exit(EXIT_FAILURE);
         }
