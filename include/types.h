@@ -6,6 +6,7 @@
 
 #define TYPE_SI 0x5349 ///< Type de commande : Commande Simple. (0x5349)
 #define TYPE_SQ 0x5351 ///< Type de commande : Séquence de commandes. (0x5351)
+#define TYPE_PI 0x5049 //pipeline commande
 
 /**
  * @brief Définit la périodicité d'exécution d'une tâche.

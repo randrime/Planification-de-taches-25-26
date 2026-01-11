@@ -10,13 +10,14 @@
 #include <dirent.h>
 #include <pwd.h>
 #include <arpa/inet.h>
+#include <getopt.h>
 
 
 #include "request.h"
 #include "util.h"
 #include "exec.h"
 #include "types.h"
-#include <communication.h>
+#include "communication.h"
 
 static char *run_dir = NULL; //répertoire d'exécution qui sert à construire le chemin des tubes
 static char *pipes_dir = NULL;
@@ -33,6 +34,7 @@ static const char *get_user_name(void){
     return pw ? pw->pw_name : "unknown";
 }
 
+void create_dir(const char *path);
 char *default_run_dir(void){
     static char path[256];
     snprintf(path, sizeof(path), "/tmp/%s/erraid", get_user_name());
@@ -372,7 +374,15 @@ void create(void){
 }
 
 void combine(void){
-	// on lit timing
+	//lire type
+	uint16_t type_be;
+	if(read_all(pipes->request_fd, &type_be, 2)!=2) {
+		fprintf(stderr, "lecture type combine\n");
+		return;
+	}
+	uint16_t type = be16toh(type_be);
+
+	//lire timing
 	uint64_t min_be;
 	uint32_t hrs_be;
 	uint8_t days;
@@ -389,7 +399,7 @@ void combine(void){
 		return;
 	}
 
-	//on lit le nombre de tâches
+	// lire nb taches
 	uint32_t n_be;
 	if(read_all(pipes->request_fd, &n_be, 4)!=4) {
 		fprintf(stderr, "lecture nombre de tâches combine\n");
@@ -465,9 +475,67 @@ void combine(void){
 	snprintf(msg, sizeof(msg), "%lu", new_id);
 	send_reply_with_length(pipes, 0x4f4b, msg, strlen(msg));
 
-	printf("Tâche séquentielle %lu créée\n", new_id);
+	if(type == TYPE_PI) {
+		printf("Tâche pipeline %lu créée\n", new_id);
+	} else {
+		printf("Tâche séquentielle %lu créée\n", new_id);
+	}
 
 	free(taskids);
+}
+
+//creer tache pipeline
+void combine_pipeline(uint64_t *taskids, uint32_t n, uint64_t minutes, uint32_t hours, uint8_t days) {
+	if (n == 0) {
+		fprintf(stderr, "aucun ID pipeline\n");
+		return;
+	}
+	//recuper les commandes a enchainer
+	command_type *subs = malloc(sizeof(command_type) * n);
+	if (!subs) {
+		fprintf(stderr, "malloc sous_commandes pipeline\n");
+		return;
+	}
+	for (uint32_t i = 0; i < n; i++) {
+		size_t found = 0;
+		for (found = 0; found < tasks_count; found++) {
+			if (tasks[found].id == taskids[i]) break;
+		}
+		if (found == tasks_count) {
+			fprintf(stderr, "id introuvable pipeline %lu\n", taskids[i]);
+			free(subs);
+			return;
+		}
+		subs[i] = tasks[found].cmd;
+	}
+	//creer commande pipeline
+	command_type cmd;
+	cmd.type = TYPE_PI;
+	cmd.argc = n;
+	cmd.sous_commandes = subs;
+	cmd.argv = NULL;
+	//trouger id dispo
+	uint64_t new_id = 0;
+	for (size_t i = 0; i < tasks_count; i++) {
+		if (tasks[i].id >= new_id) {
+			new_id = tasks[i].id + 1;
+		}
+	}
+	//innitailiser task
+	task_type t;
+	t.id = new_id;
+	t.timing.minutes = minutes;
+	t.timing.hours = hours;
+	t.timing.daysofweek = days;
+	t.cmd = cmd;
+	t.times_exitcodes_path = NULL;
+	add_task(&t);
+	char msg[64];
+	snprintf(msg, sizeof(msg), "%lu", new_id);
+	send_reply_with_length(pipes, 0x4f4b, msg, strlen(msg));
+	printf("Tâche pipeline %lu créée\n", new_id);
+	free(taskids);
+
 }
 void free_command(command_type *cmd){
     if(cmd->type == 0x5349){ // simple
@@ -672,89 +740,100 @@ void execute(uint16_t opcode, uint64_t task_id){
 }
 
 int main(int argc, char *argv[]){
-	int opt; 
-	while((opt = getopt(argc, argv,"FR:P:")) != -1){  
-		switch(opt){
-		case 'F':
-			foreground=1;
-			break;
-		case 'R':
-			run_dir=strdup(optarg);
-			break;
-		case 'P':
-			pipes_dir=strdup(optarg); 
-		default:
-			exit(FAILURE); 
+	printf("test démarrage démon\n");
+	int opt;
+	int pipeline_mode = 0;
+	uint64_t minutes = 0;
+	uint32_t hours = 0;
+	uint8_t days = 0;
+	int p_start = 0;
+	while((opt = getopt(argc, argv, "FR:P:p:m:H:d:")) != -1){
+		switch(opt) {
+			case 'F':
+				foreground = 1;
+				break;
+			case 'R':
+				run_dir = strdup(optarg);
+				break;
+			case 'P':
+				pipes_dir = strdup(optarg);
+				break;
+			case 'p':
+				pipeline_mode = 1;
+				p_start = optind - 1;
+				break;
+			case 'm':
+				minutes = strtoull(optarg, NULL, 0);
+				break;
+			case 'H':
+				hours = (uint32_t)strtoull(optarg, NULL, 0);
+				break;
+			case 'd':
+				days = (uint8_t)strtoull(optarg, NULL, 0);
+				break;
+			default:
+				exit(EXIT_FAILURE);
 		}
 	}
 
-	if(!run_dir){
-    	run_dir = strdup(default_run_dir());
+	if (pipeline_mode){
+		printf("MODE PIPELINE ACTIVÉ\n");
+		//recup taskid restant
+		int nb_taskids = argc - optind;
+		if (nb_taskids < 2) {
+			fprintf(stderr, "il faut 2 task id pour un pipeline.\n");
+			exit(EXIT_FAILURE);
+		}
+		uint64_t *taskids = malloc(sizeof(uint64_t) * nb_taskids);
+		for (int i = 0; i < nb_taskids; i++) {
+			taskids[i] = strtoull(argv[optind + i], NULL, 10);
+		}
+		
+		printf("initiatlisation demon pour pipeline\n");
+
+		if(!run_dir) run_dir = strdup(default_run_dir());
+		if(!pipes_dir) pipes_dir = strdup(default_pipes_dir(run_dir));
+
+		create_dir(run_dir);
+
+		if(chdir(run_dir) < 0) { perror("chdir(run_dir)"); exit(EXIT_FAILURE); }
+
+		pipes = init_pipes(pipes_dir);
+
+		if(!pipes) { fprintf(stderr, "Erreur init pipes\n"); exit(EXIT_FAILURE); }
+
+		load_all_tasks();
+		printf("tâches chargées : %zu\n", tasks_count);
+		combine_pipeline(taskids, nb_taskids, minutes, hours, days);
+		exit(0);
 	}
 
-	if(!pipes_dir){
-    	pipes_dir = strdup(default_pipes_dir(run_dir));
-	}
-
-	//créer le répertoire run_dir si besoin (mkdir -p)
-	create_dir(run_dir);     
-	if(chdir(run_dir) < 0){
-   		perror("chdir(run_dir)");
-    	exit(EXIT_FAILURE);
-	}
-
-
-	//char *pipes_dir = default_dir();
-	//printf("chemin pipes: %s\n", pipes_dir);
-	//initialiser la communication
-	//pipes = init_pipes("./pipes");
-	pipes = init_pipes(pipe_path);
-
-	if(!pipes){
-		fprintf(stderr, "Erreur init pipes\n");
-		exit(EXIT_FAILURE);
-	}
-
-
-	//chargement toutes les taches de l'arborescence
-	load_all_tasks(); //ça récupère tasks[] et nb_tasks
+	if(!run_dir) run_dir = strdup(default_run_dir());
+	if(!pipes_dir) pipes_dir = strdup(default_pipes_dir(run_dir));
+	create_dir(run_dir);
+	if(chdir(run_dir) < 0) { perror("chdir(run_dir)"); exit(EXIT_FAILURE); }
+	pipes = init_pipes(pipes_dir);
+	if(!pipes) { fprintf(stderr, "Erreur init pipes\n"); exit(EXIT_FAILURE); }
+	load_all_tasks();
 	printf("tâches chargées : %zu\n", tasks_count);
 	printf("ID tâches chargées : ");
-	for(size_t i=0; i<tasks_count; i++){
-		printf("%lu ", tasks[i].id);
-	}
+	for(size_t i=0; i<tasks_count; i++) printf("%lu ", tasks[i].id);
 	printf("\n");
-
-	//list();
-
 	printf("DÉMON LANCÉ\n");
-	while(1){ //le démon ne s'arrête jamais sauf si on lui demande	
+	while(1){
 		time_t now = time(NULL);
 		struct tm *current = localtime(&now);
 		request_t request;
-		int r = read_request(pipes, &request); //lecture requête depuis le tube de requêtes
+		int r = read_request(pipes, &request);
 		if(r == 1){
-			execute(request.opcode, request.task_id); //exécution de la requête
+			execute(request.opcode, request.task_id);
+		} else if(r == -1){
+			if(pipes->reply_fd != -1){ close(pipes->reply_fd); pipes->reply_fd = -1; }
 		}
-        else if(r == -1){
-            //si erreur de leture on ferme le tube
-            if(pipes->reply_fd != -1){
-                close(pipes->reply_fd);
-                pipes->reply_fd = -1;
-            }
-        }
-
-		
-		//pour chaque task chargée
 		for(size_t i=0; i<tasks_count; i++){
-			if(to_run_or_not_to_run(&tasks[i], current)){ //vérifie si la task doit s'exécuter
-				//si oui on l'exécute
+			if(to_run_or_not_to_run(&tasks[i], current)){
 				pid_t pid = fork();
-				if(pid==0){//l'enfant exécute la tache tandis que le parent continue la boucle
-					uint16_t res = run_task(&tasks[i]);
-					_exit(res);
-				}
-				
+				if(pid==0){ uint16_t res = run_task(&tasks[i]); _exit(res); }
 			}
 		}
 		cooldown();

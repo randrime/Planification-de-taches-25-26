@@ -229,6 +229,7 @@ int load_task(uint64_t id, task_type *task) {
  * * @return int Retourne 0 en cas de succès, -1 si le répertoire "tasks" ne peut pas être ouvert.
  */
 int load_all_tasks(void){
+    printf("loadalltasks\n");
     DIR *d = opendir("tasks");
     if (!d) return -1;
 
