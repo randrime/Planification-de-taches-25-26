@@ -368,6 +368,10 @@ int main(int argc, char *argv[]) {
     if(opcode == 0x4352){
         send_create(req_fd, &opt);
     } else if(opcode == 0x4342){
+        //envoi type pipeline
+        uint16_t type = TYPE_PI;
+        uint16_t type_be = htobe16(type);
+        write_all(req_fd, &type_be, 2);
         //le timing
         uint64_t min_be = htobe64(opt.timing.minutes);
         write_all(req_fd, &min_be, 8);
