@@ -239,7 +239,7 @@ static void usage(const char *prog) {
     fprintf(stderr, "  %s -o <task_id>\n", prog);
     fprintf(stderr, "  %s -e <task_id>\n", prog);
     fprintf(stderr, "  %s -x <task_id>\n", prog);
-    fprintf(stderr, "  %s -q <task_id>\n", prog);
+    fprintf(stderr, "  %s -q\n", prog);
     fprintf(stderr, "  %s -p <dir> [other opts] \n", prog);
     exit(EXIT_FAILURE);
 }
@@ -361,8 +361,8 @@ int main(int argc, char *argv[]) {
     snprintf(req_path, sizeof(req_path), "%s/%s", pipes_dir, REQUEST);
     snprintf(rep_path, sizeof(rep_path), "%s/%s", pipes_dir, REPLY);
    
-    int req_fd = open_pipe_client(req_path, O_WRONLY);
     int rep_fd = open_pipe_client(rep_path, O_RDONLY);
+    int req_fd = open_pipe_client(req_path, O_WRONLY);
 
     send_request(req_fd, opcode, id);
     if(opcode == 0x4352){

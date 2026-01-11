@@ -174,8 +174,8 @@ int read_times_exitcodes(uint64_t task_id){
 		write_all(pipes->reply_fd, "OK", 2);
 		write_all(pipes->reply_fd, &count_be, 4);
 		write_all(pipes->reply_fd, dates, count*10);
-		close(pipes->reply_fd);
-		pipes->reply_fd = -1;
+		//close(pipes->reply_fd);
+		//pipes->reply_fd = -1;
     }
 
 
@@ -567,8 +567,8 @@ void remove_task(uint64_t task_id){
         uint16_t errcode = htobe16(0x4e46); // NF
         write_all(pipes->reply_fd, &anstype, sizeof(anstype));
         write_all(pipes->reply_fd, &errcode, sizeof(errcode));
-        close(pipes->reply_fd);
-        pipes->reply_fd = -1;
+        //close(pipes->reply_fd);
+        //pipes->reply_fd = -1;
         return;
     }
 
@@ -584,8 +584,8 @@ void remove_task(uint64_t task_id){
     // réponse OK
     uint16_t anstype = htobe16(0x4f4b); // OK
     write_all(pipes->reply_fd, &anstype, sizeof(anstype));
-    close(pipes->reply_fd);
-    pipes->reply_fd = -1;
+    //close(pipes->reply_fd);
+    //pipes->reply_fd = -1;
 
     printf("Tâche %lu supprimée\n", task_id);
 }
@@ -605,8 +605,8 @@ void print_stdout(uint64_t task_id){
 	int fd = open(path, O_RDONLY); //descripteur pour le fichier stdout
 	if(fd < 0){
         write_all(pipes->reply_fd, "ERNR", 4);
-        close(pipes->reply_fd);
-        pipes->reply_fd = -1;
+        //close(pipes->reply_fd);
+        //pipes->reply_fd = -1;
         return; 
     }
 
@@ -616,8 +616,8 @@ void print_stdout(uint64_t task_id){
 
 	if(size == 0){
         write_all(pipes->reply_fd, "ERNF", 4);
-        close(pipes->reply_fd);
-        pipes->reply_fd = -1;
+        //close(pipes->reply_fd);
+        //pipes->reply_fd = -1;
         close(fd);
         return;
     }
@@ -647,8 +647,8 @@ void print_stderr(uint64_t task_id){
 	int fd = open(path, O_RDONLY); //descripteur pour le fichier stderr
 	if(fd < 0){
         write_all(pipes->reply_fd, "ERNR", 4);
-        close(pipes->reply_fd);
-        pipes->reply_fd = -1;
+        //close(pipes->reply_fd);
+        //pipes->reply_fd = -1;
         return; 
     }
 
@@ -658,8 +658,8 @@ void print_stderr(uint64_t task_id){
 
 	if(size == 0){
         write_all(pipes->reply_fd, "ERNF", 4);
-        close(pipes->reply_fd);
-        pipes->reply_fd = -1;
+        //close(pipes->reply_fd);
+        //pipes->reply_fd = -1;
         close(fd);
         return;
     }
@@ -733,10 +733,10 @@ void execute(uint16_t opcode, uint64_t task_id){
 		}
 
     //si handler a pas fermé request-pipes on ferme pour pas bloquer le client
-    if(pipes && pipes->reply_fd != -1){
+    /*if(pipes && pipes->reply_fd != -1){
         close(pipes->reply_fd);
         pipes->reply_fd = -1;
-    }
+    }*/
 }
 
 int main(int argc, char *argv[]){

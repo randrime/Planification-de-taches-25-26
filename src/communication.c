@@ -300,8 +300,8 @@ int send_reply(communication_pipes *pipes, uint16_t anstype, void *data, size_t 
         }
     }
     
-    close(pipes->reply_fd); //fermer le descripteur pour forcer l'envoi quand le client a fini de lire
-    pipes->reply_fd = -1; // -1 = on marque comme fermé
+    //close(pipes->reply_fd); //fermer le descripteur pour forcer l'envoi quand le client a fini de lire
+    //pipes->reply_fd = -1; // -1 = on marque comme fermé
 
     
     return 0; //envoi réussi
@@ -316,6 +316,7 @@ void send_reply_with_length(communication_pipes *pipes, uint16_t anstype, void *
     if(data && data_len > 0){
         write_all(pipes->reply_fd, data, data_len);
     }
-    close(pipes->reply_fd);
-    pipes->reply_fd = -1;
+    //close(pipes->reply_fd);
+    //pipes->reply_fd = -1;
 }
+
